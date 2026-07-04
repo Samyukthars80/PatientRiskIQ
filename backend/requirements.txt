@@ -1,0 +1,13 @@
+torch
+networkx
+pandas
+numpy
+scikit-learn
+faker
+sentence-transformers
+shap
+fastapi
+uvicorn
+pydantic
+tqdm
+requests
