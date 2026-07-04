@@ -498,6 +498,9 @@ def get_patient_prediction(subject_id: int) -> Dict[str, Any]:
         d = dict(row)
         d["explanation"] = json.loads(d["explanation_json"] or "{}")
         d["feature_importance"] = json.loads(d["feature_importance_json"] or "{}")
+        if isinstance(d["explanation"], dict) and "multitask_predictions" in d["explanation"]:
+            for k, v in d["explanation"]["multitask_predictions"].items():
+                d[k] = v
         return d
     
     # Fallback if no precomputed predictions exist

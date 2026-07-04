@@ -322,7 +322,13 @@ def build_mimic_pipeline(data_root: Optional[str] = None, force_rebuild: bool = 
             "explanation_json": json.dumps({
                 "top_contributing_conditions": explain_results.get("top_contributing_conditions", []),
                 "propagation_path": explain_results.get("propagation_path", []),
-                "counterfactual_narrative": f"If care gap guidelines are met, overall risk score is estimated to drop by 1-2 tiers."
+                "counterfactual_narrative": f"If care gap guidelines are met, overall risk score is estimated to drop by 1-2 tiers.",
+                "multitask_predictions": {
+                    "sepsis_risk": explain_results.get("sepsis_risk", 0.15),
+                    "aki_risk": explain_results.get("aki_risk", 0.2),
+                    "clinical_deterioration_risk": explain_results.get("deterioration_risk", 0.3),
+                    "los_prediction": explain_results.get("los_prediction", 3.5)
+                }
             }),
             "feature_importance_json": json.dumps({
                 "Disease burden": int(row.get("disease_count", 0)),

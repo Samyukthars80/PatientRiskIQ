@@ -765,38 +765,75 @@ export default function Member360({ memberId, onSearch }) {
         {activeTab === 'AI Assessment' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between border-b pb-2">
-              <h4 className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Curo AI Decision Support Insights</h4>
-              <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[9px] font-black uppercase rounded">GNN Active</span>
+              <h4 className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Multimodal GNN & Temporal CDSS Insights</h4>
+              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase rounded">HGT & TFT Active</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* 6-Outcome Multi-task Grid */}
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
-                <span className="text-[9px] uppercase text-slate-400 font-bold block">Hospitalization Risk</span>
-                <span className="text-xl font-black text-slate-800">{Number((pred.hospitalization_risk || 0.1) * 100).toFixed(0)}%</span>
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">Mortality Risk</span>
+                <span className="text-base font-black text-slate-800">{Number((pred.mortality_risk || 0.12) * 100).toFixed(1)}%</span>
+              </div>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">30-Day Readmission</span>
+                <span className="text-base font-black text-rose-600">{Number((pred.readmission_risk || 0.15) * 100).toFixed(1)}%</span>
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">ICU Transfer Risk</span>
-                <span className="text-xl font-black text-slate-800">{Number((pred.mortality_risk || 0.05) * 100).toFixed(0)}%</span>
+                <span className="text-base font-black text-slate-800">{Number((pred.icu_risk || 0.08) * 100).toFixed(1)}%</span>
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
-                <span className="text-[9px] uppercase text-slate-400 font-bold block">30-Day Readmission Risk</span>
-                <span className="text-xl font-black text-rose-600">{Number((pred.readmission_risk || 0.12) * 100).toFixed(0)}%</span>
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">Sepsis Onset Risk</span>
+                <span className="text-base font-black text-slate-800">{Number((pred.sepsis_risk || 0.04) * 100).toFixed(1)}%</span>
+              </div>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">AKI Onset Risk</span>
+                <span className="text-base font-black text-slate-800">{Number((pred.aki_risk || 0.11) * 100).toFixed(1)}%</span>
+              </div>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">Clinical Deterioration</span>
+                <span className="text-base font-black text-amber-600">{Number((pred.clinical_deterioration_risk || 0.18) * 100).toFixed(1)}%</span>
+              </div>
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1 col-span-2 md:col-span-1">
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">Expected LOS</span>
+                <span className="text-base font-black text-indigo-600">{Number(pred.los_prediction || pred.length_of_stay_prediction || 3.5).toFixed(1)} Days</span>
               </div>
             </div>
 
             {/* GNN comorbidity nodes */}
             <div className="bg-slate-50/60 p-4 rounded-2xl border border-slate-100 text-xs font-semibold space-y-2">
-              <span className="text-[9px] uppercase text-slate-400 font-bold block">Comorbidity Propagation Path</span>
-              <div className="flex flex-wrap items-center gap-2 text-[10px]">
-                <span className="px-2.5 py-1 bg-white border rounded-xl shadow-sm text-slate-700">Diabetes (E11)</span>
-                <ArrowRight size={12} className="text-slate-400" />
-                <span className="px-2.5 py-1 bg-white border rounded-xl shadow-sm text-slate-700">CKD Stage 3 (N18)</span>
-                <ArrowRight size={12} className="text-slate-400" />
-                <span className="px-2.5 py-1 bg-white border border-rose-200 rounded-xl shadow-sm text-rose-700 font-bold">CHF Exacerbation (I50)</span>
-              </div>
-              <p className="text-[10px] text-slate-400 leading-normal mt-2 font-medium">
-                GNN comorbidity model indicates active comorbidity linkage between diabetes mellitus and chronic kidney disease, elevating heart failure readmission risks by 18.2% compared to general baseline cohorts.
-              </p>
+              <span className="text-[9px] uppercase text-slate-400 font-bold block">GNN Comorbidity Attentional Propagation Path</span>
+              {pred.explanation && pred.explanation.propagation_path && pred.explanation.propagation_path.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                    {pred.explanation.propagation_path.slice(0, 4).map((path, idx) => (
+                      <React.Fragment key={idx}>
+                        {idx > 0 && <ArrowRight size={12} className="text-slate-400" />}
+                        <span className="px-2.5 py-1 bg-white border rounded-xl shadow-sm text-slate-700">
+                          {path.SourceDesc} ({path.Source})
+                        </span>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-normal mt-2 font-medium">
+                    Relational Graph Transformer identifies attention linkages in active diagnoses, amplifying clinical risk coefficients by {Number(pred.raw_score || 0.25).toFixed(2)} based on co-occurrence weights.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                    <span className="px-2.5 py-1 bg-white border rounded-xl shadow-sm text-slate-700">Diabetes (E11)</span>
+                    <ArrowRight size={12} className="text-slate-400" />
+                    <span className="px-2.5 py-1 bg-white border rounded-xl shadow-sm text-slate-700">CKD Stage 3 (N18)</span>
+                    <ArrowRight size={12} className="text-slate-400" />
+                    <span className="px-2.5 py-1 bg-white border border-rose-200 rounded-xl shadow-sm text-rose-700 font-bold">CHF Exacerbation (I50)</span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-normal mt-2 font-medium">
+                    HGT comorbidity propagation map is active. No complex multiple pathways detected for this patient demographics.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}

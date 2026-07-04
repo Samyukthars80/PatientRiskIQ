@@ -123,6 +123,7 @@ class HeterogeneousGraphTransformer(nn.Module):
     def __init__(self, in_dim=128, out_dim=64, relation_types=4):
         super(HeterogeneousGraphTransformer, self).__init__()
         self.relation_types = relation_types
+        self.out_dim = out_dim
         # Relation-specific weight matrices
         self.w_query = nn.ModuleList([nn.Linear(in_dim, out_dim, bias=False) for _ in range(relation_types)])
         self.w_key = nn.ModuleList([nn.Linear(in_dim, out_dim, bias=False) for _ in range(relation_types)])
@@ -137,7 +138,7 @@ class HeterogeneousGraphTransformer(nn.Module):
         v = self.w_value[rel](neighbor_features) # [N, out_dim]
         
         # Scale dot-product attention scores
-        attn_scores = torch.matmul(q, k.transpose(0, 1)) / np.sqrt(out_dim) # [1, N]
+        attn_scores = torch.matmul(q, k.transpose(0, 1)) / np.sqrt(self.out_dim) # [1, N]
         attn_weights = torch.softmax(self.leakyrelu(attn_scores), dim=-1)   # [1, N]
         
         out = torch.matmul(attn_weights, v) # [1, out_dim]
