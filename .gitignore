@@ -18,3 +18,21 @@ build/
 *.db
 backend/data/cache.db
 
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environment
+.venv/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Node
+node_modules/
+
+# Environment
+.env
+
