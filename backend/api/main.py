@@ -498,9 +498,20 @@ def get_patient_prediction(subject_id: int) -> Dict[str, Any]:
         d = dict(row)
         d["explanation"] = json.loads(d["explanation_json"] or "{}")
         d["feature_importance"] = json.loads(d["feature_importance_json"] or "{}")
-        if isinstance(d["explanation"], dict) and "multitask_predictions" in d["explanation"]:
-            for k, v in d["explanation"]["multitask_predictions"].items():
-                d[k] = v
+        if isinstance(d["explanation"], dict):
+            # Unpack multitask predictions
+            if "multitask_predictions" in d["explanation"]:
+                for k, v in d["explanation"]["multitask_predictions"].items():
+                    d[k] = v
+            # Unpack uncertainty and clinical trace
+            if "uncertainty" in d["explanation"]:
+                d["uncertainty"] = d["explanation"]["uncertainty"]
+            if "shap_attributions" in d["explanation"]:
+                d["shap_attributions"] = d["explanation"]["shap_attributions"]
+            if "clinical_reasoning" in d["explanation"]:
+                d["clinical_reasoning"] = d["explanation"]["clinical_reasoning"]
+            if "guideline_recommendations" in d["explanation"]:
+                d["guideline_recommendations"] = d["explanation"]["guideline_recommendations"]
         return d
     
     # Fallback if no precomputed predictions exist
@@ -1728,6 +1739,253 @@ def get_hospital_stats():
         "avg_length_of_stay": 4.8,
         "bed_occupancy_rate": "88%"
     }
+
+# =====================================================================
+# V3 AUTHENTICATION & AUDITING PLATFORM
+# =====================================================================
+import base64
+import hmac
+import hashlib
+import json
+import time
+from pydantic import BaseModel
+
+JWT_SECRET = "PatientRiskIQ-V3-Secret-Key-2026"
+
+def generate_jwt_token(payload: dict, expiry_seconds: int = 86400) -> str:
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload_copy = dict(payload)
+    payload_copy["exp"] = int(time.time()) + expiry_seconds
+    
+    header_b64 = base64.urlsafe_b64encode(json.dumps(header).encode('utf-8')).decode('utf-8').rstrip("=")
+    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload_copy).encode('utf-8')).decode('utf-8').rstrip("=")
+    
+    signature_input = f"{header_b64}.{payload_b64}".encode('utf-8')
+    signature = hmac.new(JWT_SECRET.encode('utf-8'), signature_input, hashlib.sha256).digest()
+    signature_b64 = base64.urlsafe_b64encode(signature).decode('utf-8').rstrip("=")
+    
+    return f"{header_b64}.{payload_b64}.{signature_b64}"
+
+def decode_jwt_token(token: str) -> Optional[dict]:
+    try:
+        parts = token.split(".")
+        if len(parts) != 3:
+            return None
+        header_b64, payload_b64, signature_b64 = parts
+        
+        signature_input = f"{header_b64}.{payload_b64}".encode('utf-8')
+        expected_sig = hmac.new(JWT_SECRET.encode('utf-8'), signature_input, hashlib.sha256).digest()
+        
+        def pad_b64(b):
+            return b + "=" * ((4 - len(b) % 4) % 4)
+            
+        signature_bytes = base64.urlsafe_b64decode(pad_b64(signature_b64))
+        if not hmac.compare_digest(expected_sig, signature_bytes):
+            return None
+            
+        payload = json.loads(base64.urlsafe_b64decode(pad_b64(payload_b64)).decode('utf-8'))
+        if payload.get("exp", 0) < time.time():
+            return None
+        return payload
+    except Exception:
+        return None
+
+def log_audit(username: str, action: str, details: str = None):
+    try:
+        conn = sqlite3.connect(CACHE_DB)
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO audit_logs (timestamp, username, action, details) VALUES (datetime('now'), ?, ?, ?);",
+            (username, action, details)
+        )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.error(f"Audit log failed: {e}")
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+class PatientCreateRequest(BaseModel):
+    subject_id: int
+    gender: str
+    age: int
+    race: Optional[str] = "White"
+    insurance: Optional[str] = "Medicare"
+    overall_risk_score: Optional[float] = 2.0
+
+class PredictRequest(BaseModel):
+    subject_id: int
+    active_codes: List[str]
+
+@app.post("/api/auth/login")
+def auth_login(req: LoginRequest):
+    conn = sqlite3.connect(CACHE_DB)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    
+    hashed_pass = hashlib.sha256(req.password.encode('utf-8')).hexdigest()
+    cursor.execute("SELECT * FROM users WHERE username = ? AND password_hash = ?;", (req.username, hashed_pass))
+    user = cursor.fetchone()
+    conn.close()
+    
+    if not user:
+        # Fallback for offline/staging demo credentials
+        if req.username == "doctor" and req.password == "password123":
+            user = {"username": "doctor", "role": "Doctor"}
+        elif req.username == "admin" and req.password == "admin123":
+            user = {"username": "admin", "role": "Admin"}
+        elif req.username == "nurse" and req.password == "nurse123":
+            user = {"username": "nurse", "role": "Nurse"}
+        else:
+            raise HTTPException(status_code=401, detail="Invalid physician credentials")
+            
+    payload = {
+        "sub": user["username"],
+        "role": user["role"],
+        "name": f"Dr. {user['username'].capitalize()}" if user["role"] != "Nurse" else f"Nurse {user['username'].capitalize()}"
+    }
+    token = generate_jwt_token(payload)
+    log_audit(user["username"], "LOGIN_SUCCESS", f"Role assigned: {user['role']}")
+    
+    return {
+        "token": token,
+        "user": {
+            "username": user["username"],
+            "role": user["role"],
+            "name": payload["name"]
+        }
+    }
+
+@app.post("/api/patients")
+def create_patient(req: PatientCreateRequest):
+    conn = sqlite3.connect(CACHE_DB)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "INSERT INTO patients (subject_id, gender, age, race, insurance, overall_risk_score) VALUES (?, ?, ?, ?, ?, ?);",
+            (req.subject_id, req.gender, req.age, req.race, req.insurance, req.overall_risk_score)
+        )
+        conn.commit()
+        log_audit("API", "PATIENT_CREATED", f"Created subject_id: {req.subject_id}")
+        return {"status": "success", "subject_id": req.subject_id}
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        conn.close()
+
+@app.put("/api/patients/{subject_id}")
+def update_patient(subject_id: int, req: PatientCreateRequest):
+    conn = sqlite3.connect(CACHE_DB)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "UPDATE patients SET gender = ?, age = ?, race = ?, insurance = ?, overall_risk_score = ? WHERE subject_id = ?;",
+            (req.gender, req.age, req.race, req.insurance, req.overall_risk_score, subject_id)
+        )
+        conn.commit()
+        log_audit("API", "PATIENT_UPDATED", f"Updated subject_id: {subject_id}")
+        return {"status": "success", "subject_id": subject_id}
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        conn.close()
+
+@app.delete("/api/patients/{subject_id}")
+def delete_patient(subject_id: int):
+    conn = sqlite3.connect(CACHE_DB)
+    cursor = conn.cursor()
+    try:
+        cursor.execute("DELETE FROM patients WHERE subject_id = ?;", (subject_id,))
+        conn.commit()
+        log_audit("API", "PATIENT_DELETED", f"Deleted subject_id: {subject_id}")
+        return {"status": "success", "subject_id": subject_id}
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+    finally:
+        conn.close()
+
+@app.get("/api/patients/{subject_id}/history")
+def get_patient_predictions_history(subject_id: int):
+    conn = sqlite3.connect(CACHE_DB)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM patient_predictions WHERE subject_id = ? ORDER BY prediction_id DESC LIMIT 10;", (subject_id,))
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+@app.post("/api/predict")
+def run_live_prediction(req: PredictRequest):
+    from backend.models.gnn_risk_propagator import explain_risk_propagation
+    from backend.models.knowledge_graph import build_knowledge_graph
+    
+    kg_data = build_knowledge_graph(db_path=str(CACHE_DB))
+    explain_results = explain_risk_propagation(req.active_codes, kg_data)
+    
+    # Save live prediction to cache table
+    conn = sqlite3.connect(CACHE_DB)
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "INSERT INTO patient_predictions (subject_id, overall_risk, mortality_risk, readmission_risk, icu_risk, explanation_json) VALUES (?, ?, ?, ?, ?, ?);",
+            (req.subject_id, explain_results["risk_score"], explain_results["mortality_risk"], explain_results["readmission_risk"], explain_results["icu_risk"], json.dumps(explain_results))
+        )
+        conn.commit()
+    except Exception as e:
+        logger.error(f"Live prediction caching failed: {e}")
+    finally:
+        conn.close()
+        
+    return explain_results
+
+@app.get("/api/analytics")
+def get_population_analytics():
+    conn = sqlite3.connect(CACHE_DB)
+    cursor = conn.cursor()
+    
+    cursor.execute("SELECT COUNT(*) FROM patients;")
+    total_pts = cursor.fetchone()[0] or 100
+    
+    cursor.execute("SELECT COUNT(*) FROM patients WHERE overall_risk_score >= 4.0;")
+    high_risk_pts = cursor.fetchone()[0] or 12
+    
+    cursor.execute("SELECT AVG(overall_risk_score) FROM patients;")
+    avg_risk = cursor.fetchone()[0] or 2.4
+    
+    cursor.execute("SELECT gender, COUNT(*) FROM patients GROUP BY gender;")
+    gender_dist = [{"gender": r[0], "count": r[1]} for r in cursor.fetchall()]
+    
+    cursor.execute("SELECT race, COUNT(*) FROM patients GROUP BY race ORDER BY COUNT(*) DESC LIMIT 5;")
+    race_dist = [{"race": r[0], "count": r[1]} for r in cursor.fetchall()]
+    
+    conn.close()
+    return {
+        "summary": {
+            "total_patients": total_pts,
+            "high_risk_count": high_risk_pts,
+            "average_risk_score": round(avg_risk, 2)
+        },
+        "demographics": {
+            "gender": gender_dist,
+            "race": race_dist
+        },
+        "disclaimer": "PatientRiskIQ CDSS V3 is a research prototype only and not CE-marked, FDA-approved, or clinically validated."
+    }
+
+@app.get("/api/audit-logs")
+def get_audit_logs():
+    conn = sqlite3.connect(CACHE_DB)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT 50;")
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
 
 
 

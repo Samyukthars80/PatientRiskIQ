@@ -32,12 +32,29 @@ export default function AppRoutes() {
   const [selectedMemberId, setSelectedMemberId] = React.useState('');
   const [selectedDiseaseCode, setSelectedDiseaseCode] = React.useState('E119');
 
-  const handleLogin = ({ name }) => {
+  React.useEffect(() => {
+    const token = localStorage.getItem('token');
+    const userJson = localStorage.getItem('user');
+    if (token && userJson) {
+      try {
+        const user = JSON.parse(userJson);
+        setAuthenticated(true);
+        setDoctorName(user.name || 'Doctor');
+      } catch (e) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      }
+    }
+  }, []);
+
+  const handleLogin = (user) => {
     setAuthenticated(true);
-    setDoctorName(name);
+    setDoctorName(user.name || 'Doctor');
   };
 
   const handleLogout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     setAuthenticated(false);
     setDoctorName('Doctor');
   };

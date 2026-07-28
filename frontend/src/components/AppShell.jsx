@@ -201,6 +201,11 @@ export default function AppShell({ doctorName, onLogout, onMemberSelect }) {
         {/* Main Content Pane */}
         <div className="flex flex-1 flex-col overflow-hidden w-full">
           
+          {/* V3 Research & Education Disclaimer Banner */}
+          <div className="bg-amber-500 text-white text-[9px] sm:text-[10px] font-bold py-1.5 px-4 text-center tracking-wider uppercase shrink-0">
+            ⚠️ PatientRiskIQ Research CDSS V3: Intended for Research & Educational Use Only. Not FDA-Approved or Clinically Validated.
+          </div>
+
           {/* ==========================================================
               RESPONSIVE COMPACT HEADER
               ========================================================== */}

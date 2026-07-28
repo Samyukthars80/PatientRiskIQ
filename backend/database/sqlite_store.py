@@ -72,6 +72,24 @@ class MIMICSQLiteStore:
         self.engine = create_engine(f"sqlite:///{self.db_path}", poolclass=NullPool)
         self.Session = sessionmaker(bind=self.engine)
         Base.metadata.create_all(self.engine)
+        self._seed_default_users()
+
+    def _seed_default_users(self) -> None:
+        import hashlib
+        with self.Session() as session:
+            try:
+                if session.query(UserRecord).count() == 0:
+                    defaults = [
+                        ("admin", "admin123", "Admin"),
+                        ("doctor", "doctor123", "Doctor"),
+                        ("nurse", "nurse123", "Nurse")
+                    ]
+                    for u, p, r in defaults:
+                        h = hashlib.sha256(p.encode('utf-8')).hexdigest()
+                        session.add(UserRecord(username=u, password_hash=h, role=r))
+                    session.commit()
+            except Exception as e:
+                logger.error(f"Failed to seed default users: {e}")
 
     @staticmethod
     def _parse_datetime(value: Any) -> Optional[datetime]:
@@ -201,3 +219,20 @@ class PatientFeature(Base):
     temporal_embedding = Column(Text, nullable=True)
     graph_embedding = Column(Text, nullable=True)
     last_updated = Column(Text, nullable=True)
+
+
+class UserRecord(Base):
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(100), unique=True, index=True)
+    password_hash = Column(String(200))
+    role = Column(String(50)) # Admin, Doctor, Nurse
+
+
+class AuditLogRecord(Base):
+    __tablename__ = "audit_logs"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    username = Column(String(100))
+    action = Column(String(200))
+    details = Column(Text, nullable=True)

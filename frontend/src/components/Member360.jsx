@@ -774,32 +774,93 @@ export default function Member360({ memberId, onSearch }) {
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">Mortality Risk</span>
                 <span className="text-base font-black text-slate-800">{Number((pred.mortality_risk || 0.12) * 100).toFixed(1)}%</span>
+                {pred.uncertainty?.mortality && (
+                  <span className="text-[9px] text-slate-400 block font-normal">
+                    CI: {Number(pred.uncertainty.mortality.lower_bound * 100).toFixed(0)}-{Number(pred.uncertainty.mortality.upper_bound * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">30-Day Readmission</span>
                 <span className="text-base font-black text-rose-600">{Number((pred.readmission_risk || 0.15) * 100).toFixed(1)}%</span>
+                {pred.uncertainty?.readmission && (
+                  <span className="text-[9px] text-slate-400 block font-normal">
+                    CI: {Number(pred.uncertainty.readmission.lower_bound * 100).toFixed(0)}-{Number(pred.uncertainty.readmission.upper_bound * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">ICU Transfer Risk</span>
                 <span className="text-base font-black text-slate-800">{Number((pred.icu_risk || 0.08) * 100).toFixed(1)}%</span>
+                {pred.uncertainty?.icu_transfer && (
+                  <span className="text-[9px] text-slate-400 block font-normal">
+                    CI: {Number(pred.uncertainty.icu_transfer.lower_bound * 100).toFixed(0)}-{Number(pred.uncertainty.icu_transfer.upper_bound * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">Sepsis Onset Risk</span>
                 <span className="text-base font-black text-slate-800">{Number((pred.sepsis_risk || 0.04) * 100).toFixed(1)}%</span>
+                {pred.uncertainty?.sepsis && (
+                  <span className="text-[9px] text-slate-400 block font-normal">
+                    CI: {Number(pred.uncertainty.sepsis.lower_bound * 100).toFixed(0)}-{Number(pred.uncertainty.sepsis.upper_bound * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">AKI Onset Risk</span>
                 <span className="text-base font-black text-slate-800">{Number((pred.aki_risk || 0.11) * 100).toFixed(1)}%</span>
+                {pred.uncertainty?.aki && (
+                  <span className="text-[9px] text-slate-400 block font-normal">
+                    CI: {Number(pred.uncertainty.aki.lower_bound * 100).toFixed(0)}-{Number(pred.uncertainty.aki.upper_bound * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">Clinical Deterioration</span>
                 <span className="text-base font-black text-amber-600">{Number((pred.clinical_deterioration_risk || 0.18) * 100).toFixed(1)}%</span>
+                {pred.uncertainty?.clinical_deterioration && (
+                  <span className="text-[9px] text-slate-400 block font-normal">
+                    CI: {Number(pred.uncertainty.clinical_deterioration.lower_bound * 100).toFixed(0)}-{Number(pred.uncertainty.clinical_deterioration.upper_bound * 100).toFixed(0)}%
+                  </span>
+                )}
               </div>
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs font-semibold text-center space-y-1 col-span-2 md:col-span-1">
                 <span className="text-[9px] uppercase text-slate-400 font-bold block">Expected LOS</span>
                 <span className="text-base font-black text-indigo-600">{Number(pred.los_prediction || pred.length_of_stay_prediction || 3.5).toFixed(1)} Days</span>
               </div>
             </div>
+
+            {/* Natural Language Clinical Reasoning trace */}
+            {pred.clinical_reasoning && (
+              <div className="p-4 bg-amber-50/60 rounded-2xl border border-amber-100 text-xs space-y-1 font-semibold text-amber-900">
+                <span className="text-[9px] uppercase text-amber-500 font-bold block">Clinical Reasoning Explanation</span>
+                <p className="text-[11px] leading-relaxed font-medium">{pred.clinical_reasoning}</p>
+              </div>
+            )}
+
+            {/* SHAP local feature attributions */}
+            {pred.shap_attributions && (
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-xs space-y-2.5 font-semibold">
+                <span className="text-[9px] uppercase text-slate-400 font-bold block">SHAP Local Feature Attribution Insights</span>
+                <div className="space-y-2">
+                  {Object.entries(pred.shap_attributions).map(([feature, weight], idx) => {
+                    const pct = Math.min(100, Math.round(Number(weight) * 100));
+                    return (
+                      <div key={idx} className="space-y-1">
+                        <div className="flex justify-between text-[10px] text-slate-700">
+                          <span>{feature}</span>
+                          <span>+{Number(weight).toFixed(2)}</span>
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                          <div className="bg-indigo-600 h-1.5 rounded-full" style={{ width: `${pct}%` }}></div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* GNN comorbidity nodes */}
             <div className="bg-slate-50/60 p-4 rounded-2xl border border-slate-100 text-xs font-semibold space-y-2">
@@ -841,16 +902,32 @@ export default function Member360({ memberId, onSearch }) {
         {/* Tab 10: Recommendations */}
         {activeTab === 'Recommendations' && (
           <div className="space-y-4">
-            <h4 className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Preventive Recommendations</h4>
+            <h4 className="text-[10px] uppercase font-black text-slate-400 tracking-wider">Guideline-Compliant Recommendations</h4>
             <div className="space-y-2.5 text-xs font-semibold">
-              <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800">
-                <span className="font-bold">Annual Diabetic Retinopathy Screen</span>
-                <p className="text-[10px] text-emerald-700/80 mt-0.5">Due: Schedule ophthalmology check-in. Metric linked to diabetic comorbidity care guidelines.</p>
-              </div>
-              <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-2xl">
-                <span className="font-bold">Pneumococcal Vaccine Titre check</span>
-                <p className="text-[10px] text-slate-500 mt-0.5">Due: Fall booster check. Metric linked to active respiratory COPD codes.</p>
-              </div>
+              {pred.guideline_recommendations && pred.guideline_recommendations.length > 0 ? (
+                pred.guideline_recommendations.map((rec, idx) => (
+                  <div key={idx} className={`p-3 border rounded-2xl ${rec.Urgency === 'Critical' ? 'bg-rose-50 border-rose-100 text-rose-800' : rec.Urgency === 'High' ? 'bg-amber-50 border-amber-100 text-amber-800' : 'bg-emerald-50 border-emerald-100 text-emerald-800'}`}>
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold">{rec.Description}</span>
+                      <span className="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-white shadow-sm">{rec.CPTCode}</span>
+                    </div>
+                    <p className={`text-[10px] mt-0.5 ${rec.Urgency === 'Critical' ? 'text-rose-700/80' : rec.Urgency === 'High' ? 'text-amber-700/80' : 'text-emerald-700/80'}`}>
+                      {rec.EstimatedRiskReduction} &bull; Source: {rec.EvidenceSource}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <>
+                  <div className="p-3 bg-emerald-50 border border-emerald-100 rounded-2xl text-emerald-800">
+                    <span className="font-bold">Annual Diabetic Retinopathy Screen</span>
+                    <p className="text-[10px] text-emerald-700/80 mt-0.5">Due: Schedule ophthalmology check-in. Metric linked to diabetic comorbidity care guidelines.</p>
+                  </div>
+                  <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-2xl">
+                    <span className="font-bold">Pneumococcal Vaccine Titre check</span>
+                    <p className="text-[10px] text-slate-500 mt-0.5">Due: Fall booster check. Metric linked to active respiratory COPD codes.</p>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

@@ -312,17 +312,21 @@ def build_mimic_pipeline(data_root: Optional[str] = None, force_rebuild: bool = 
             "hadm_id": int(row.get("hadm_id")) if "hadm_id" in row and pd.notna(row["hadm_id"]) else 0,
             "prediction_timestamp": "2026-07-03 22:40:00",
             "overall_risk": float(risk_score),
-            "hospitalization_risk": float(row.get("hospitalization_risk", risk_score * 0.95)),
-            "mortality_risk": float(row.get("mortality_risk", risk_score * 0.75)),
-            "readmission_risk": float(row.get("readmission_risk", risk_score * 0.85)),
-            "icu_risk": float(row.get("icu_risk", risk_score * 0.65)),
+            "hospitalization_risk": float(explain_results.get("deterioration_risk", risk_score * 0.95)),
+            "mortality_risk": float(explain_results.get("mortality_risk", risk_score * 0.75)),
+            "readmission_risk": float(explain_results.get("readmission_risk", risk_score * 0.85)),
+            "icu_risk": float(explain_results.get("icu_risk", risk_score * 0.65)),
             "confidence_score": float(confidence_score),
-            "length_of_stay_prediction": float(row.get("length_of_stay", 3.0)),
+            "length_of_stay_prediction": float(explain_results.get("los_prediction", 3.5)),
             "recommended_actions": json.dumps(rec_results),
             "explanation_json": json.dumps({
                 "top_contributing_conditions": explain_results.get("top_contributing_conditions", []),
                 "propagation_path": explain_results.get("propagation_path", []),
-                "counterfactual_narrative": f"If care gap guidelines are met, overall risk score is estimated to drop by 1-2 tiers.",
+                "counterfactual_narrative": explain_results.get("clinical_reasoning", "If care gap guidelines are met, overall risk score is estimated to drop by 1-2 tiers."),
+                "clinical_reasoning": explain_results.get("clinical_reasoning", ""),
+                "uncertainty": explain_results.get("uncertainty", {}),
+                "shap_attributions": explain_results.get("shap_attributions", {}),
+                "guideline_recommendations": explain_results.get("guideline_recommendations", []),
                 "multitask_predictions": {
                     "sepsis_risk": explain_results.get("sepsis_risk", 0.15),
                     "aki_risk": explain_results.get("aki_risk", 0.2),
@@ -330,12 +334,12 @@ def build_mimic_pipeline(data_root: Optional[str] = None, force_rebuild: bool = 
                     "los_prediction": explain_results.get("los_prediction", 3.5)
                 }
             }),
-            "feature_importance_json": json.dumps({
+            "feature_importance_json": json.dumps(explain_results.get("shap_attributions", {
                 "Disease burden": int(row.get("disease_count", 0)),
                 "Readmission history": int(row.get("readmission_count", 0)),
                 "ICU exposure": int(row.get("icu_stay_count", 0))
-            }),
-            "model_version": "1.0.0-CDSS",
+            })),
+            "model_version": "2.0.0-CDSS-HGT-TFT",
             "status": "Final"
         })
         

@@ -1,24 +1,32 @@
 import React, { useState } from 'react';
 import { ShieldCheck, User, Lock } from 'lucide-react';
+import { loginUser } from '../api';
 
 export default function LoginPage({ onLogin }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (!username.trim() || !password.trim()) {
-      setError('Please enter your doctor username and password.');
+      setError('Please enter your credentials.');
       return;
     }
 
-    if (username.trim().toLowerCase() === 'doctor' && password === 'password123') {
-      onLogin({ name: 'Dr. Morgan' });
-      return;
+    setLoading(true);
+    setError('');
+    try {
+      const res = await loginUser(username, password);
+      localStorage.setItem('token', res.token);
+      localStorage.setItem('user', JSON.stringify(res.user));
+      onLogin(res.user);
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Invalid username or password.');
+    } finally {
+      setLoading(false);
     }
-
-    setError('Invalid credentials. Use username doctor and password password123.');
   };
 
   return (
@@ -76,9 +84,10 @@ export default function LoginPage({ onLogin }) {
 
             <button
               type="submit"
-              className="w-full rounded-3xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-400"
+              disabled={loading}
+              className="w-full rounded-3xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-400 disabled:opacity-50"
             >
-              Sign in as Doctor
+              {loading ? 'Authenticating...' : 'Sign in as Doctor'}
             </button>
           </form>
         </div>
